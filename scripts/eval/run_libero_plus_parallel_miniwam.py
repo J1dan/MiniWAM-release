@@ -72,9 +72,15 @@ def parse_args():
     return parser.parse_args()
 
 
+def _attempt_index(path: Path) -> int:
+    match = re.search(r"_attempt(\d+)(?:\.[^.]+)?$", path.name)
+    return int(match.group(1)) if match else -1
+
+
 def _read_worker_results(worker_dir: Path) -> list[dict]:
     results = []
-    for path in sorted(worker_dir.glob("*.jsonl")):
+    # Retries can move between workers. _latest_by_task keeps the last row it sees.
+    for path in sorted(worker_dir.glob("*.jsonl"), key=lambda p: (_attempt_index(p), p.name)):
         for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if not line.strip():
                 continue
@@ -87,12 +93,8 @@ def _read_worker_results(worker_dir: Path) -> list[dict]:
 
 def _next_attempt_index(worker_dir: Path) -> int:
     """Return an unused attempt index so resume never overwrites diagnostics."""
-    indices = []
-    for path in worker_dir.iterdir() if worker_dir.is_dir() else ():
-        match = re.search(r"_attempt(\d+)(?:\.[^.]+)?$", path.name)
-        if match:
-            indices.append(int(match.group(1)))
-    return max(indices, default=-1) + 1
+    paths = worker_dir.iterdir() if worker_dir.is_dir() else ()
+    return max((_attempt_index(path) for path in paths), default=-1) + 1
 
 
 def _protocol_id(protocol: dict) -> str:
