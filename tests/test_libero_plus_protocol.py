@@ -24,6 +24,7 @@ from scripts.eval.run_libero_plus_parallel_miniwam import (
     _latest_by_task,
     _next_attempt_index,
     _protocol_id,
+    _read_worker_results,
     _write_reports,
 )
 
@@ -149,6 +150,19 @@ def test_resume_rejects_results_from_another_protocol(tmp_path):
         _latest_by_task(
             [result], checkpoint=checkpoint, manifest_id="selection", protocol_id="changed",
         )
+
+
+@pytest.mark.parametrize("failed, retried", [
+    ("results_gpu1_w01_attempt0.jsonl", "results_gpu0_w00_attempt1.jsonl"),
+    ("results_gpu0_w01_attempt0.jsonl", "results_gpu0_w00_attempt1.jsonl"),
+    ("results_gpu0_w00_attempt9.jsonl", "results_gpu0_w00_attempt10.jsonl"),
+])
+def test_resume_reads_retries_after_earlier_failures(tmp_path, failed, retried):
+    (tmp_path / failed).write_text('{"task_id": 1, "status": "execution_failed"}\n')
+    (tmp_path / retried).write_text('{"task_id": 1, "status": "completed"}\n')
+
+    results = _read_worker_results(tmp_path)
+    assert [row["status"] for row in results] == ["execution_failed", "completed"]
 
 
 def test_resume_uses_new_attempt_index_without_overwriting(tmp_path):
